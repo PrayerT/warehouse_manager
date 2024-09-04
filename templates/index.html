@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Warehouse Manager</title>
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+    <div class="container mt-5">
+        <h1 class="text-center">Warehouse Manager</h1>
+        <form id="barcode-form" class="mt-4">
+            <div class="form-group">
+                <label for="product_number">产品编号</label>
+                <input type="text" class="form-control" id="product_number" name="product_number" required>
+            </div>
+            <div class="form-group">
+                <label for="entry_time">入库日期</label>
+                <input type="text" class="form-control" id="entry_time" name="entry_time" value="{{ now }}" required>
+            </div>
+            <div class="form-group">
+                <label for="quantity">入库数量</label>
+                <input type="number" class="form-control" id="quantity" name="quantity" required>
+            </div>
+            <button type="submit" class="btn btn-primary">生成条形码</button>
+        </form>
+        <div id="result" class="mt-4"></div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+    <script>
+        $('#barcode-form').on('submit', function(event) {
+            event.preventDefault();
+            $.ajax({
+                url: '/generate_barcode',
+                type: 'POST',
+                data: $(this).serialize(),
+                success: function(data) {
+                    if (data.barcode_path) {
+                        $('#result').html('<img src="' + data.barcode_path + '" alt="条形码">');
+                    } else {
+                        $('#result').html('<p class="text-danger">' + data.error + '</p>');
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>

@@ -8,7 +8,6 @@ def generate_barcode(product_number, entry_time, quantity):
     barcode_file = f"static/img/{product_number}.png"
     
     try:
-        # 生成条形码
         ean = barcode.get('code128', barcode_data, writer=ImageWriter())
         barcode_path = ean.save(barcode_file)
         

@@ -98,3 +98,5 @@ ENV/
 env/
 venv.bak/
 venv.bak/
+
+static/img/

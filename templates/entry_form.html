@@ -4,7 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>入库</title>
+    <!-- 使用本地存储的 Bootstrap CSS 文件 -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/bootstrap.min.css') }}">
+    <!-- 使用本地存储的 jQuery 文件 -->
     <script src="{{ url_for('static', filename='js/jquery.min.js') }}"></script>
 </head>
 <body>
@@ -14,14 +16,28 @@
             <div class="form-group">
                 <label for="product_number">产品编号:</label>
                 <input type="text" class="form-control" id="product_number" name="product_number" disabled>
+                <small class="form-text text-muted">使用条码枪扫描图纸上的条形码</small>
             </div>
             <div class="form-group">
-                <label for="quantity">入库数量:</label>
+                <label for="quantity">箱数:</label>
                 <input type="number" class="form-control" id="quantity" name="quantity" min="1" step="1" required>
+                <small class="form-text text-muted">请输入入库的箱数。</small>
+            </div>
+            <!-- 新增每箱数量输入框 -->
+            <div class="form-group">
+                <label for="items_per_box">每箱数量:</label>
+                <input type="number" class="form-control" id="items_per_box" name="items_per_box" min="1" step="1" required>
+                <small class="form-text text-muted">请输入每箱包含的产品数量。</small>
+            </div>
+            <div class="form-group">
+                <label for="shelf_position">货架位置 :</label>
+                <input type="text" class="form-control" id="shelf_position" name="shelf_position" pattern="\d+" required>
+                <small class="form-text text-muted">请输入货架的数字编号，格式为货架号行号列号，例1号货架2行三列，则输入：123。</small>
             </div>
             <div class="form-group">
                 <label for="print_copies">打印张数:</label>
                 <input type="number" class="form-control" id="print_copies" name="print_copies" min="1" step="1" required>
+                <small class="form-text text-muted">请输入需要打印的标签数。</small>
             </div>
             <div class="d-flex justify-content-between">
                 <button type="button" class="btn btn-secondary" id="prev-button">上一个</button>
@@ -45,7 +61,21 @@
         <div class="card mt-4">
             <div class="card-body">
                 <h5 class="card-title">已准备入库的产品</h5>
-                <pre id="json-display" class="bg-light p-3"></pre> <!-- 这里显示 JSON 格式化的数据 -->
+                <!-- 用于格式化展示产品信息 -->
+                <table class="table table-bordered" id="product-table">
+                    <thead>
+                        <tr>
+                            <th>产品编号</th>
+                            <th>箱数</th>
+                            <th>每箱数量</th>
+                            <th>货架位置</th>
+                            <th>打印张数</th>
+                        </tr>
+                    </thead>
+                    <tbody id="product-tbody">
+                        <!-- 将动态插入产品信息 -->
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
@@ -55,6 +85,8 @@
         let productList = [];  // 存储产品信息
         let currentIndex = -1;  // 当前产品索引
         let isRecording = false;  // 记录输入
+        let cloudServerUrl = 'https://your-cloud-server.com/api/entry';  // 云服务器地址
+        let localServerUrl = '/entry';  // 本地服务器地址
 
         // 监听键盘输入，只在开始记录时阻止其他输入框的输入
         $(document).on('keydown', function(event) {
@@ -69,6 +101,7 @@
             // 继续记录
             else if (isRecording && key !== 'Tab') {
                 scannerInput += key;
+                console.log("scannerInput: ", scannerInput);
             } 
             // Tab 键结束记录
             else if (isRecording && key === 'Tab') {
@@ -78,8 +111,8 @@
                 isRecording = false;  // 重置记录状态
             }
 
-            // 阻止在“入库数量”和“打印张数”输入框中输入任何值
-            if (isRecording && (activeElement.id === 'quantity' || activeElement.id === 'print_copies')) {
+            // 阻止在“箱数”、“每箱数量”、“货架位置”和“打印张数”输入框中输入任何值
+            if (isRecording && (activeElement.id === 'quantity' || activeElement.id === 'items_per_box' || activeElement.id === 'shelf_position' || activeElement.id === 'print_copies')) {
                 event.preventDefault();  // 阻止输入
             }
         });
@@ -88,7 +121,7 @@
         $('#next-button').on('click', function() {
             clearErrorMessages();  // 清除错误信息
             if (validateForm()) {
-                addCurrentProduct();  // 将当前产品添加到 JSON
+                addCurrentProduct();  // 将当前产品添加到或更新到 JSON
                 resetForm();  // 重置表单
                 updateJSONDisplay();  // 更新显示的 JSON 信息
             } else {
@@ -96,15 +129,25 @@
             }
         });
 
-        // “上一个”按钮点击事件
         $('#prev-button').on('click', function() {
+            clearErrorMessages();  // 清除错误信息
             if (currentIndex > 0) {
-                currentIndex--;
-                loadProductData(currentIndex);  // 加载上一个产品
+                currentIndex--;  // 将索引减少
+                loadProductData(currentIndex);  // 加载上一个产品信息
             } else {
-                setErrorMessages("没有上一个产品");  // 设置错误信息
+                setErrorMessages("没有上一个产品");  // 当没有上一个产品时显示错误信息
             }
         });
+
+        // 加载产品数据到表单
+        function loadProductData(index) {
+            let product = productList[index];
+            $('#product_number').val(product.product_number);
+            $('#quantity').val(product.quantity);
+            $('#items_per_box').val(product.items_per_box);  // 加载每箱数量数据
+            $('#shelf_position').val(product.shelf_position);
+            $('#print_copies').val(product.print_copies);
+        }
 
         // 开始打印按钮
         $('#start-print').on('click', function(event) {
@@ -114,18 +157,33 @@
                 addCurrentProduct();  // 添加当前页面产品
                 updateJSONDisplay();  // 更新 JSON 显示
 
-                // 使用 AJAX 发送产品信息到后端
+                // 发送到本地服务器处理打印
                 $.ajax({
                     type: 'POST',
-                    url: '/entry',
+                    url: localServerUrl,  // 本地服务器的地址
                     contentType: 'application/json',
                     data: JSON.stringify(productList),  // 将产品列表转换为 JSON 字符串发送
                     success: function(response) {
+                        console.log('本地服务器响应成功');
+                    },
+                    error: function() {
+                        setErrorMessages("本地服务器提交失败，请重试");
+                    }
+                });
+
+                // 同时发送到云服务器处理库存管理
+                $.ajax({
+                    type: 'POST',
+                    url: cloudServerUrl,  // 云服务器的地址
+                    contentType: 'application/json',
+                    data: JSON.stringify(productList),  // 将产品列表转换为 JSON 字符串发送
+                    success: function(response) {
+                        console.log('云服务器响应成功');
                         // 成功后跳转回主页
                         window.location.href = '/';
                     },
                     error: function() {
-                        setErrorMessages("提交失败，请重试");
+                        setErrorMessages("云服务器提交失败，请重试");
                     }
                 });
 
@@ -133,10 +191,9 @@
                 setErrorMessages("请填写所有必填字段");  // 设置错误信息
             }
         });
-
         // 验证表单
         function validateForm() {
-            return $('#product_number').val() && $('#quantity').val() && $('#print_copies').val();
+            return $('#product_number').val() && $('#quantity').val() && $('#items_per_box').val() && $('#shelf_position').val() && $('#print_copies').val();
         }
 
         // 设置错误信息
@@ -154,30 +211,50 @@
             let productData = {
                 product_number: $('#product_number').val(),
                 quantity: $('#quantity').val(),
+                items_per_box: $('#items_per_box').val(),  // 新增每箱数量字段
+                shelf_position: $('#shelf_position').val(),
                 print_copies: $('#print_copies').val()
             };
-            productList.push(productData);  // 添加到列表
-            currentIndex++;  // 增加当前索引
+
+            if (currentIndex >= 0 && currentIndex < productList.length) {
+                // 更新现有的产品
+                productList[currentIndex] = productData;
+            } else {
+                // 添加新产品
+                productList.push(productData);
+            }
+            currentIndex = productList.length - 1;  // 设置当前索引为新添加的产品
+            console.log("产品列表:", productList);
         }
 
         // 重置表单
         function resetForm() {
             $('#product_number').val('');
             $('#quantity').val(1);
+            $('#items_per_box').val(1);  // 重置每箱数量
+            $('#shelf_position').val('');
             $('#print_copies').val(1);
-        }
-
-        // 加载产品数据到表单
-        function loadProductData(index) {
-            let product = productList[index];
-            $('#product_number').val(product.product_number);
-            $('#quantity').val(product.quantity);
-            $('#print_copies').val(product.print_copies);
+            currentIndex = productList.length;  // 将索引设置为列表长度
         }
 
         // 更新 JSON 显示
         function updateJSONDisplay() {
-            $('#json-display').text(JSON.stringify(productList, null, 4));  // 格式化 JSON 数据
+            let tbody = $('#product-tbody');
+            tbody.empty();  // 清空当前表格内容
+
+            // 遍历 productList，将每个产品信息添加到表格中
+            productList.forEach((product, index) => {
+                let row = `
+                    <tr>
+                        <td>${product.product_number}</td>
+                        <td>${product.quantity}</td>
+                        <td>${product.items_per_box}</td>
+                        <td>${product.shelf_position}</td>
+                        <td>${product.print_copies}</td>
+                    </tr>
+                `;
+                tbody.append(row);  // 添加行到表格
+            });
         }
     </script>
 </body>
